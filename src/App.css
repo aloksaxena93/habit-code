@@ -24,9 +24,53 @@ h1 {
 .subtitle {
   text-align: center;
   color: #d8b4d8;
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
   font-size: 1rem;
   font-weight: 400;
+}
+
+.context-toggle {
+  display: flex;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-bottom: 1.5rem;
+  padding: 0.25rem;
+  background: #1a1a1a;
+  border-radius: 10px;
+  border: 1px solid #3a2a3a;
+  width: fit-content;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.context-toggle-button {
+  padding: 0.5rem 1.5rem;
+  background: transparent;
+  color: #8a7a8a;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.context-toggle-button:hover {
+  color: #d8b4d8;
+  background: rgba(236, 72, 153, 0.1);
+}
+
+.context-toggle-button.active {
+  background: linear-gradient(135deg, #ec4899 0%, #f97316 100%);
+  color: white;
+  box-shadow: 0 2px 8px rgba(236, 72, 153, 0.3);
+}
+
+.context-toggle-button.active:hover {
+  background: linear-gradient(135deg, #db2777 0%, #ea580c 100%);
 }
 
 .view-toggle {
@@ -481,7 +525,7 @@ h1 {
   flex-direction: column;
   padding: 1rem;
   margin-bottom: 0.5rem;
-  background: #1f1a1f;
+  background: linear-gradient(135deg, #242024 0%, #2a2030 100%);
   border: 1px solid #3a2a3a;
   border-radius: 8px;
   transition: all 0.2s ease;
@@ -493,7 +537,7 @@ h1 {
 }
 
 .task-item:hover {
-  background: #2a1f2a;
+  background: linear-gradient(135deg, #2a1f2a 0%, #301f35 100%);
   border-color: #4a2f4a;
 }
 
@@ -508,14 +552,14 @@ h1 {
 }
 
 .task-item.completed {
-  background: linear-gradient(135deg, #1a2e1a 0%, #1a3a2a 50%, #1a2e1a 100%);
-  border-color: #2a4a3a;
-  box-shadow: 0 2px 8px rgba(34, 197, 94, 0.15);
+  background: linear-gradient(135deg, #1f3a1f 0%, #2a4a3a 50%, #1f3a1f 100%);
+  border-color: #3a5a4a;
+  box-shadow: 0 2px 8px rgba(34, 197, 94, 0.2);
 }
 
 .task-item.completed:hover {
-  background: linear-gradient(135deg, #1f351f 0%, #1f4030 50%, #1f351f 100%);
-  border-color: #3a5a4a;
+  background: linear-gradient(135deg, #254025 0%, #305035 50%, #254025 100%);
+  border-color: #4a6a5a;
 }
 
 .task-item.completed .task-title {
@@ -787,7 +831,7 @@ h1 {
 }
 
 .task-item.editing:hover {
-  background: #1f1a1f;
+  background: linear-gradient(135deg, #242024 0%, #2a2030 100%);
   border-color: #3a2a3a;
 }
 
@@ -1201,7 +1245,7 @@ h1 {
   align-items: flex-start;
   gap: 0.5rem;
   padding: 0.5rem;
-  background: #1f1a1f;
+  background: linear-gradient(135deg, #242024 0%, #2a2030 100%);
   border: 1px solid #2a2a2a;
   border-radius: 6px;
   font-size: 0.813rem;
@@ -1209,18 +1253,18 @@ h1 {
 }
 
 .week-task-item:hover {
-  background: #2a1a2a;
+  background: linear-gradient(135deg, #2a1f2a 0%, #301f35 100%);
   border-color: #3a2a3a;
 }
 
 .week-task-item.completed {
-  background: linear-gradient(135deg, #1a2e1a 0%, #1a3a2a 100%);
-  border-color: #2a4a3a;
+  background: linear-gradient(135deg, #1f3a1f 0%, #2a4a3a 100%);
+  border-color: #3a5a4a;
 }
 
 .week-task-item.completed:hover {
-  background: linear-gradient(135deg, #1f351f 0%, #1f4030 100%);
-  border-color: #3a5a4a;
+  background: linear-gradient(135deg, #254025 0%, #305035 100%);
+  border-color: #4a6a5a;
 }
 
 .week-task-checkbox {
@@ -1263,4 +1307,193 @@ h1 {
   }
 }
 
+/* Work Mode Color Scheme - Blue/Teal Variants */
+.work-mode .context-toggle-button.active,
+.work-mode .view-toggle-button.active {
+  background: linear-gradient(135deg, #0ea5e9 0%, #14b8a6 100%);
+  box-shadow: 0 2px 8px rgba(14, 165, 233, 0.3);
+}
+
+.work-mode .nav-button:hover {
+  background: #1a2a2a;
+  color: #0ea5e9;
+  border-color: #0ea5e9;
+}
+
+.work-mode .task-input:focus,
+.work-mode .task-textarea:focus,
+.work-mode .task-edit-input:focus,
+.work-mode .task-edit-textarea:focus,
+.work-mode .weight-input:focus,
+.work-mode .date-select-button:focus,
+.work-mode .end-date-input:focus {
+  border-color: #0ea5e9;
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.2);
+}
+
+.work-mode .task-item input[type="checkbox"],
+.work-mode .day-checkbox input[type="checkbox"] {
+  accent-color: #0ea5e9;
+}
+
+.work-mode .add-button,
+.work-mode .save-button {
+  background: linear-gradient(135deg, #0ea5e9 0%, #14b8a6 100%);
+  box-shadow: 0 2px 8px rgba(14, 165, 233, 0.3);
+}
+
+.work-mode .add-button:hover,
+.work-mode .save-button:hover {
+  background: linear-gradient(135deg, #0284c7 0%, #0d9488 100%);
+  box-shadow: 0 4px 16px rgba(14, 165, 233, 0.4);
+}
+
+.work-mode .task-description {
+  border-left: 3px solid #0ea5e9;
+}
+
+.work-mode .recurring-button:hover {
+  background: rgba(14, 165, 233, 0.1);
+  color: #7dd3fc;
+  border-color: #0ea5e9;
+}
+
+.work-mode .calendar-nav-btn:hover {
+  background: #1a2a2a;
+  color: #0ea5e9;
+  border-color: #0ea5e9;
+}
+
+.work-mode .calendar-day.today {
+  background: rgba(14, 165, 233, 0.2);
+  border-color: #0ea5e9;
+  color: #7dd3fc;
+}
+
+.work-mode .calendar-day.today:hover {
+  background: rgba(14, 165, 233, 0.3);
+}
+
+.work-mode .calendar-day.selected {
+  background: linear-gradient(135deg, #0ea5e9 0%, #14b8a6 100%);
+  border-color: #0ea5e9;
+  box-shadow: 0 2px 8px rgba(14, 165, 233, 0.4);
+}
+
+.work-mode .calendar-day.selected:hover {
+  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.5);
+}
+
+.work-mode .week-day-box.today {
+  border-color: #0ea5e9;
+  background: linear-gradient(135deg, #1a1a1a 0%, #1a2a2a 100%);
+  box-shadow: 0 2px 8px rgba(14, 165, 233, 0.2);
+}
+
+.work-mode .week-day-box.today:hover {
+  border-color: #0ea5e9;
+  background: linear-gradient(135deg, #1f1a1f 0%, #1f2a2f 100%);
+  box-shadow: 0 4px 12px rgba(14, 165, 233, 0.3);
+}
+
+.work-mode .week-day-box.today .week-day-name {
+  color: #7dd3fc;
+}
+
+.work-mode .week-day-box.today .week-day-date {
+  color: #0ea5e9;
+}
+
+.work-mode .week-day-progress {
+  background: rgba(14, 165, 233, 0.1);
+  border: 1px solid rgba(14, 165, 233, 0.2);
+}
+
+/* Reschedule Feature Styles */
+.task-expanded-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.reschedule-button {
+  align-self: flex-start;
+  padding: 0.625rem 1rem;
+  background: transparent;
+  color: #d8b4d8;
+  border: 1px solid #3a2a3a;
+  border-radius: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: 2.75rem;
+}
+
+.reschedule-button:hover {
+  background: rgba(236, 72, 153, 0.1);
+  color: #fca5a5;
+  border-color: #ec4899;
+  transform: translateX(2px);
+}
+
+.reschedule-button:active {
+  transform: translateX(0);
+}
+
+.work-mode .reschedule-button:hover {
+  background: rgba(14, 165, 233, 0.1);
+  color: #7dd3fc;
+  border-color: #0ea5e9;
+}
+
+.reschedule-modal {
+  max-width: 450px;
+}
+
+.reschedule-mode-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 1.5rem 0;
+  padding: 1rem;
+  background: #1f1a1f;
+  border-radius: 8px;
+  border: 1px solid #3a2a3a;
+}
+
+.reschedule-mode-selector label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: pointer;
+  padding: 0.75rem;
+  border-radius: 6px;
+  transition: all 0.2s ease;
+  color: #d8b4d8;
+  font-size: 0.938rem;
+  font-weight: 500;
+}
+
+.reschedule-mode-selector label:hover {
+  background: #2a1a2a;
+}
+
+.reschedule-mode-selector input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  accent-color: #ec4899;
+}
+
+.work-mode .reschedule-mode-selector input[type="radio"] {
+  accent-color: #0ea5e9;
+}
+
+.reschedule-mode-selector label span {
+  line-height: 1.4;
+}
 
