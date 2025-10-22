@@ -266,12 +266,13 @@ h1 {
   border-radius: 8px;
   margin-bottom: 1rem;
   box-sizing: border-box;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
   background: #1f1a1f;
   color: #f0e0e8;
   font-family: inherit;
-  resize: vertical;
+  resize: none;
   min-height: 80px;
+  overflow-y: hidden;
 }
 
 .task-textarea::placeholder {
@@ -467,10 +468,33 @@ h1 {
 
 .tasks-container {
   width: 100%;
+  position: relative;
 }
 
 .tasks-container.week-mode {
   max-width: 1400px;
+}
+
+/* View wrapper for smooth transitions */
+.view-wrapper {
+  width: 100%;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.view-wrapper.active {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.view-wrapper.inactive {
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
 }
 
 .task-list {
@@ -609,6 +633,59 @@ h1 {
   color: #6a8a6a;
 }
 
+.weight-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.125rem 0.5rem;
+  border-radius: 10px;
+  margin-left: 0.25rem;
+  border: 1px solid transparent;
+}
+
+.weight-badge.weight-low {
+  color: #8a8a8a;
+  background: rgba(138, 138, 138, 0.15);
+  border-color: rgba(138, 138, 138, 0.3);
+}
+
+.weight-badge.weight-medium {
+  color: #ec4899;
+  background: rgba(236, 72, 153, 0.15);
+  border-color: rgba(236, 72, 153, 0.3);
+}
+
+.weight-badge.weight-high {
+  color: #f97316;
+  background: rgba(249, 115, 22, 0.2);
+  border-color: rgba(249, 115, 22, 0.4);
+  font-weight: 700;
+}
+
+.task-item:hover .weight-badge.weight-low {
+  color: #b0b0b0;
+  background: rgba(176, 176, 176, 0.2);
+  border-color: rgba(176, 176, 176, 0.4);
+}
+
+.task-item:hover .weight-badge.weight-medium {
+  color: #ec4899;
+  background: rgba(236, 72, 153, 0.25);
+  border-color: rgba(236, 72, 153, 0.5);
+}
+
+.task-item:hover .weight-badge.weight-high {
+  color: #fb923c;
+  background: rgba(249, 115, 22, 0.3);
+  border-color: rgba(249, 115, 22, 0.6);
+}
+
+.task-item.completed .weight-badge {
+  opacity: 0.6;
+}
+
 .task-description {
   margin-top: 0.75rem;
   padding: 0.75rem;
@@ -716,12 +793,13 @@ h1 {
   border: 1px solid #3a2a3a;
   border-radius: 8px;
   box-sizing: border-box;
-  transition: all 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
   background: #262026;
   color: #f0e0e8;
   font-family: inherit;
-  resize: vertical;
+  resize: none;
   min-height: 70px;
+  overflow-y: hidden;
 }
 
 .task-edit-textarea:focus {
@@ -1497,3 +1575,530 @@ h1 {
   line-height: 1.4;
 }
 
+/* Sub-task Styles */
+.subtask-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #8a7a8a;
+  background: rgba(138, 122, 138, 0.15);
+  padding: 0.125rem 0.5rem;
+  border-radius: 10px;
+  border: 1px solid rgba(138, 122, 138, 0.3);
+  margin-left: 0.25rem;
+}
+
+.task-item:hover .subtask-badge {
+  color: #d8b4d8;
+  background: rgba(216, 180, 216, 0.2);
+  border-color: rgba(216, 180, 216, 0.4);
+}
+
+.subtask-container {
+  margin-top: 0.75rem;
+  margin-left: 2.75rem;
+  padding: 1rem;
+  background: #1a151a;
+  border-radius: 8px;
+  border: 1px solid #2a2a2a;
+}
+
+.subtask-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.75rem;
+}
+
+.subtask-header h4 {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #d8b4d8;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.subtask-progress {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #8a7a8a;
+  background: rgba(236, 72, 153, 0.1);
+  padding: 0.25rem 0.5rem;
+  border-radius: 8px;
+  border: 1px solid rgba(236, 72, 153, 0.2);
+}
+
+.subtask-form {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.subtask-input {
+  flex: 1;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  border: 1px solid #3a2a3a;
+  border-radius: 6px;
+  background: #1f1a1f;
+  color: #f0e0e8;
+  transition: all 0.2s ease;
+}
+
+.subtask-input::placeholder {
+  color: #6a6a6a;
+}
+
+.subtask-input:focus {
+  outline: none;
+  border-color: #ec4899;
+  box-shadow: 0 0 0 2px rgba(236, 72, 153, 0.15);
+}
+
+.subtask-add-button {
+  padding: 0.5rem 0.875rem;
+  background: linear-gradient(135deg, #ec4899 0%, #f97316 100%);
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 1.125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  min-width: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.subtask-add-button:hover {
+  background: linear-gradient(135deg, #db2777 0%, #ea580c 100%);
+  transform: scale(1.05);
+}
+
+.subtask-add-button:active {
+  transform: scale(0.95);
+}
+
+.subtask-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.subtask-item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  background: #1f1a1f;
+  border: 1px solid #2a2a2a;
+  border-radius: 6px;
+  transition: all 0.2s ease;
+}
+
+.subtask-item:hover {
+  background: #2a1a2a;
+  border-color: #3a2a3a;
+}
+
+.subtask-item.completed {
+  background: linear-gradient(135deg, #1a2e1a 0%, #1f351f 100%);
+  border-color: #2a4a3a;
+}
+
+.subtask-item.completed:hover {
+  background: linear-gradient(135deg, #1f351f 0%, #254025 100%);
+  border-color: #3a5a4a;
+}
+
+.subtask-checkbox {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: #ec4899;
+  flex-shrink: 0;
+}
+
+.subtask-item.completed .subtask-checkbox {
+  accent-color: #22c55e;
+}
+
+.subtask-title {
+  flex: 1;
+  color: #d8b4d8;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.subtask-title:hover {
+  color: #fca5a5;
+}
+
+.subtask-item.completed .subtask-title {
+  color: #9ec09e;
+  text-decoration: line-through;
+}
+
+.subtask-item.editing {
+  background: #2a1a2a;
+  border-color: #4a2a4a;
+}
+
+.subtask-edit-input {
+  flex: 1;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  border: 1px solid #3a2a3a;
+  border-radius: 6px;
+  background: #262026;
+  color: #f0e0e8;
+  transition: all 0.2s ease;
+}
+
+.subtask-edit-input:focus {
+  outline: none;
+  border-color: #ec4899;
+  box-shadow: 0 0 0 2px rgba(236, 72, 153, 0.15);
+}
+
+.subtask-save-button {
+  background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+  color: white;
+  border: none;
+  padding: 0.375rem 0.5rem;
+  border-radius: 4px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  line-height: 1;
+  flex-shrink: 0;
+  min-width: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.subtask-save-button:hover {
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+  transform: scale(1.05);
+}
+
+.subtask-cancel-button {
+  background: transparent;
+  color: #6a6a6a;
+  border: 1px solid #2a2a2a;
+  padding: 0.375rem 0.5rem;
+  border-radius: 4px;
+  font-size: 1.125rem;
+  font-weight: 400;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  line-height: 1;
+  flex-shrink: 0;
+  min-width: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.subtask-cancel-button:hover {
+  background: #3a1a2a;
+  color: #fb7185;
+  border-color: #4a2a4a;
+}
+
+.subtask-delete-button {
+  background: transparent;
+  color: #6a6a6a;
+  border: 1px solid #2a2a2a;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  font-size: 1.125rem;
+  font-weight: 400;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  line-height: 1;
+  flex-shrink: 0;
+  min-width: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.subtask-delete-button:hover {
+  background: #3a1a2a;
+  color: #fb7185;
+  border-color: #4a2a4a;
+}
+
+/* Work mode sub-task colors */
+.work-mode .subtask-input:focus {
+  border-color: #0ea5e9;
+  box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.15);
+}
+
+.work-mode .subtask-edit-input:focus {
+  border-color: #0ea5e9;
+  box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.15);
+}
+
+.work-mode .subtask-title:hover {
+  color: #7dd3fc;
+}
+
+.work-mode .subtask-add-button {
+  background: linear-gradient(135deg, #0ea5e9 0%, #14b8a6 100%);
+}
+
+.work-mode .subtask-add-button:hover {
+  background: linear-gradient(135deg, #0284c7 0%, #0d9488 100%);
+}
+
+.work-mode .subtask-checkbox {
+  accent-color: #0ea5e9;
+}
+
+.work-mode .subtask-progress {
+  background: rgba(14, 165, 233, 0.1);
+  border-color: rgba(14, 165, 233, 0.2);
+}
+
+/* Work mode weight badge colors */
+.work-mode .weight-badge.weight-medium {
+  color: #0ea5e9;
+  background: rgba(14, 165, 233, 0.15);
+  border-color: rgba(14, 165, 233, 0.3);
+}
+
+.work-mode .weight-badge.weight-high {
+  color: #14b8a6;
+  background: rgba(20, 184, 166, 0.2);
+  border-color: rgba(20, 184, 166, 0.4);
+}
+
+.work-mode .task-item:hover .weight-badge.weight-medium {
+  color: #0ea5e9;
+  background: rgba(14, 165, 233, 0.25);
+  border-color: rgba(14, 165, 233, 0.5);
+}
+
+.work-mode .task-item:hover .weight-badge.weight-high {
+  color: #14b8a6;
+  background: rgba(20, 184, 166, 0.3);
+  border-color: rgba(20, 184, 166, 0.6);
+}
+
+/* Add Task Bar */
+.add-task-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  margin-top: 0.5rem;
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.1) 0%, rgba(249, 115, 22, 0.1) 100%);
+  border: 1px dashed #4a2a4a;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.add-task-bar:hover {
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.2) 0%, rgba(249, 115, 22, 0.2) 100%);
+  border-color: #ec4899;
+  border-style: solid;
+  transform: translateY(-1px);
+  box-shadow: 0 2px 8px rgba(236, 72, 153, 0.2);
+}
+
+.add-task-bar:active {
+  transform: translateY(0);
+}
+
+.add-task-text {
+  color: #d8b4d8;
+  font-size: 0.95rem;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.add-task-bar:hover .add-task-text {
+  color: #fca5a5;
+}
+
+/* Work mode add task bar */
+.work-mode .add-task-bar {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.1) 0%, rgba(20, 184, 166, 0.1) 100%);
+}
+
+.work-mode .add-task-bar:hover {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.2) 0%, rgba(20, 184, 166, 0.2) 100%);
+  border-color: #0ea5e9;
+  box-shadow: 0 2px 8px rgba(14, 165, 233, 0.2);
+}
+
+.work-mode .add-task-bar:hover .add-task-text {
+  color: #7dd3fc;
+}
+
+/* Add Task Modal Specific Styles */
+.add-task-modal {
+  max-width: 600px;
+}
+
+.add-task-modal .task-form {
+  margin-bottom: 0;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+/* New Task Subtasks Section */
+.new-task-subtasks {
+  margin-bottom: 1rem;
+  padding: 1rem;
+  background: #1f1a1f;
+  border-radius: 8px;
+  border: 1px solid #3a2a3a;
+}
+
+.new-task-subtasks h4 {
+  margin: 0 0 0.75rem 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #d8b4d8;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.new-subtask-form {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.new-subtask-input {
+  flex: 1;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  border: 1px solid #3a2a3a;
+  border-radius: 6px;
+  background: #262026;
+  color: #f0e0e8;
+  transition: all 0.2s ease;
+}
+
+.new-subtask-input::placeholder {
+  color: #6a6a6a;
+}
+
+.new-subtask-input:focus {
+  outline: none;
+  border-color: #ec4899;
+  box-shadow: 0 0 0 2px rgba(236, 72, 153, 0.15);
+}
+
+.new-subtask-add-button {
+  padding: 0.5rem 0.875rem;
+  background: linear-gradient(135deg, #ec4899 0%, #f97316 100%);
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 1.125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  min-width: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.new-subtask-add-button:hover {
+  background: linear-gradient(135deg, #db2777 0%, #ea580c 100%);
+  transform: scale(1.05);
+}
+
+.new-subtask-add-button:active {
+  transform: scale(0.95);
+}
+
+.new-subtask-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.new-subtask-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  background: #262026;
+  border: 1px solid #2a2a2a;
+  border-radius: 6px;
+  transition: all 0.2s ease;
+}
+
+.new-subtask-item:hover {
+  background: #2a1a2a;
+  border-color: #3a2a3a;
+}
+
+.new-subtask-title {
+  flex: 1;
+  color: #d8b4d8;
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.new-subtask-delete-button {
+  background: transparent;
+  color: #6a6a6a;
+  border: 1px solid #2a2a2a;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  font-size: 1.125rem;
+  font-weight: 400;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  line-height: 1;
+  flex-shrink: 0;
+  min-width: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.new-subtask-delete-button:hover {
+  background: #3a1a2a;
+  color: #fb7185;
+  border-color: #4a2a4a;
+}
+
+/* Work mode styles for new task subtasks */
+.work-mode .new-subtask-input:focus {
+  border-color: #0ea5e9;
+  box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.15);
+}
+
+.work-mode .new-subtask-add-button {
+  background: linear-gradient(135deg, #0ea5e9 0%, #14b8a6 100%);
+}
+
+.work-mode .new-subtask-add-button:hover {
+  background: linear-gradient(135deg, #0284c7 0%, #0d9488 100%);
+}

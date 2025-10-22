@@ -1,3 +1,6 @@
+import { useState } from 'react'
+import { useAutoResizeTextarea } from '../hooks/useAutoResizeTextarea'
+
 function TaskForm({
   newTaskTitle,
   setNewTaskTitle,
@@ -7,8 +10,33 @@ function TaskForm({
   setNewTaskWeight,
   isRecurring,
   onSubmit,
-  onRecurringClick
+  onRecurringClick,
+  newTaskSubtasks,
+  setNewTaskSubtasks
 }) {
+  const descriptionRef = useAutoResizeTextarea(newTaskDescription, 300)
+  const [newSubtaskTitle, setNewSubtaskTitle] = useState('')
+
+  const handleAddSubtask = (e) => {
+    e.preventDefault()
+    if (newSubtaskTitle.trim() === '') return
+
+    const newSubtask = {
+      id: crypto.randomUUID(),
+      title: newSubtaskTitle,
+      completed: false,
+      createdAt: new Date().toISOString(),
+      completedAt: null
+    }
+
+    setNewTaskSubtasks([...newTaskSubtasks, newSubtask])
+    setNewSubtaskTitle('')
+  }
+
+  const handleDeleteSubtask = (id) => {
+    setNewTaskSubtasks(newTaskSubtasks.filter(st => st.id !== id))
+  }
+
   return (
     <form onSubmit={onSubmit} className="task-form">
       <input
@@ -21,6 +49,7 @@ function TaskForm({
         className="task-input"
       />
       <textarea
+        ref={descriptionRef}
         id="task-description"
         name="task-description"
         value={newTaskDescription}
@@ -42,6 +71,45 @@ function TaskForm({
           onChange={(e) => setNewTaskWeight(parseFloat(e.target.value) || 1)}
           className="weight-input"
         />
+      </div>
+
+      {/* Subtasks Section */}
+      <div className="new-task-subtasks">
+        <h4>Sub-tasks</h4>
+        <div className="new-subtask-form">
+          <input
+            type="text"
+            value={newSubtaskTitle}
+            onChange={(e) => setNewSubtaskTitle(e.target.value)}
+            placeholder="Add a sub-task..."
+            className="new-subtask-input"
+          />
+          <button
+            type="button"
+            onClick={handleAddSubtask}
+            className="new-subtask-add-button"
+          >
+            +
+          </button>
+        </div>
+
+        {newTaskSubtasks.length > 0 && (
+          <ul className="new-subtask-list">
+            {newTaskSubtasks.map((subtask) => (
+              <li key={subtask.id} className="new-subtask-item">
+                <span className="new-subtask-title">{subtask.title}</span>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteSubtask(subtask.id)}
+                  className="new-subtask-delete-button"
+                  aria-label="Delete sub-task"
+                >
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <button

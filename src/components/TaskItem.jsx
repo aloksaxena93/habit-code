@@ -1,3 +1,6 @@
+import SubTaskList from './SubTaskList'
+import { useAutoResizeTextarea } from '../hooks/useAutoResizeTextarea'
+
 function TaskItem({
   task,
   isExpanded,
@@ -18,8 +21,29 @@ function TaskItem({
   onDragStart,
   onDragEnd,
   onDragOver,
-  onDrop
+  onDrop,
+  onAddSubTask,
+  onToggleSubTask,
+  onDeleteSubTask,
+  onEditSubTask
 }) {
+  const subtasks = task.subtasks || []
+  const completedSubTasksCount = subtasks.filter(st => st.completed).length
+  const hasSubTasks = subtasks.length > 0
+
+  // Auto-resize textarea for edit mode
+  const editDescriptionRef = useAutoResizeTextarea(editDescription, 300)
+
+  // Weight badge logic
+  const weight = task.weight || 1
+  const showWeightBadge = weight !== 1
+  let weightClass = 'weight-medium'
+  if (weight < 1) {
+    weightClass = 'weight-low'
+  } else if (weight > 3) {
+    weightClass = 'weight-high'
+  }
+
   return (
     <div
       className={`task-item ${task.completed ? 'completed' : ''} ${isExpanded ? 'expanded' : ''} ${isEditing ? 'editing' : ''}`}
@@ -40,6 +64,7 @@ function TaskItem({
             autoFocus
           />
           <textarea
+            ref={editDescriptionRef}
             value={editDescription}
             onChange={(e) => setEditDescription(e.target.value)}
             className="task-edit-textarea"
@@ -83,6 +108,16 @@ function TaskItem({
                   ⟲
                 </span>
               )}
+              {showWeightBadge && (
+                <span className={`weight-badge ${weightClass}`} title={`Weight: ${weight}`}>
+                  ⚖ {weight}
+                </span>
+              )}
+              {hasSubTasks && (
+                <span className="subtask-badge" title="Sub-tasks">
+                  {completedSubTasksCount}/{subtasks.length}
+                </span>
+              )}
             </span>
             <button
               onClick={(e) => {
@@ -106,6 +141,13 @@ function TaskItem({
                   {task.description}
                 </div>
               )}
+              <SubTaskList
+                subtasks={subtasks}
+                onAddSubTask={(title) => onAddSubTask(task.id, title)}
+                onToggleSubTask={(subTaskId) => onToggleSubTask(task.id, subTaskId)}
+                onDeleteSubTask={(subTaskId) => onDeleteSubTask(task.id, subTaskId)}
+                onEditSubTask={(subTaskId, newTitle) => onEditSubTask(task.id, subTaskId, newTitle)}
+              />
               <button
                 onClick={(e) => {
                   e.stopPropagation()

@@ -7,7 +7,8 @@ import DayView from './components/DayView'
 import WeekView from './components/WeekView'
 import RecurringModal from './components/modals/RecurringModal'
 import RescheduleModals from './components/modals/RescheduleModals'
-import { useLocalStorage } from './hooks/useLocalStorage'
+import AIChat from './components/AIChat'
+import { useSupabase } from './hooks/useSupabase'
 import { useTaskOperations } from './hooks/useTaskOperations'
 import { useRecurringTasks } from './hooks/useRecurringTasks'
 import { useDragAndDrop } from './hooks/useDragAndDrop'
@@ -25,14 +26,16 @@ function App() {
   const [newTaskTitle, setNewTaskTitle] = useState('')
   const [newTaskDescription, setNewTaskDescription] = useState('')
   const [newTaskWeight, setNewTaskWeight] = useState(1)
+  const [newTaskSubtasks, setNewTaskSubtasks] = useState([])
 
   // Modal state
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [showEditModal, setShowEditModal] = useState(false)
   const [showDatePickerModal, setShowDatePickerModal] = useState(false)
+  const [showAddTaskModal, setShowAddTaskModal] = useState(false)
 
   // Custom hooks
-  const { context, setContext, allTasks, setAllTasks } = useLocalStorage()
+  const { context, setContext, allTasks, setAllTasks, isLoading } = useSupabase()
 
   const taskOps = useTaskOperations(allTasks, setAllTasks)
 
@@ -48,6 +51,7 @@ function App() {
     setNewTaskTitle('')
     setNewTaskDescription('')
     setNewTaskWeight(1)
+    setNewTaskSubtasks([])
   }
 
   // Add task handler
@@ -62,6 +66,7 @@ function App() {
       weight: newTaskWeight,
       createdAt: new Date().toISOString(),
       completedAt: null,
+      subtasks: newTaskSubtasks,
     }
 
     if (recurringTasks.isRecurring && recurringTasks.recurrenceEndDate) {
@@ -84,6 +89,7 @@ function App() {
     }
 
     resetNewTaskForm()
+    setShowAddTaskModal(false)
   }
 
   // Delete handlers
@@ -145,7 +151,7 @@ function App() {
 
   return (
     <div className={`app ${viewMode === 'week' ? 'week-mode' : ''} ${context === 'work' ? 'work-mode' : ''}`}>
-      <h1>Habit Engine</h1>
+      <h1>Habit Code</h1>
       <p className="subtitle">Alok Saxena</p>
 
       {/* Context Toggle */}
@@ -193,23 +199,17 @@ function App() {
         onDateClick={() => setShowDatePickerModal(true)}
       />
 
-      {/* Task Form */}
-      <TaskForm
-        newTaskTitle={newTaskTitle}
-        setNewTaskTitle={setNewTaskTitle}
-        newTaskDescription={newTaskDescription}
-        setNewTaskDescription={setNewTaskDescription}
-        newTaskWeight={newTaskWeight}
-        setNewTaskWeight={setNewTaskWeight}
-        isRecurring={recurringTasks.isRecurring}
-        onSubmit={addTask}
-        onRecurringClick={() => recurringTasks.setShowRecurringModal(true)}
-      />
-
       {/* Tasks Container */}
       <div className={`tasks-container ${viewMode === 'week' ? 'week-mode' : ''}`}>
-        {viewMode === 'day' ? (
-          <DayView
+        {isLoading ? (
+          <div style={{ textAlign: 'center', padding: '40px', color: '#666' }}>
+            Loading tasks...
+          </div>
+        ) : (
+          <>
+            {/* Day View - Always mounted, visibility controlled by CSS */}
+            <div className={`view-wrapper ${viewMode === 'day' ? 'active' : 'inactive'}`}>
+              <DayView
             tasks={tasks}
             currentDate={currentDate}
             expandedTaskId={expandedTaskId}
@@ -231,15 +231,50 @@ function App() {
             onDragEnd={dragDrop.handleDragEnd}
             onDragOver={dragDrop.handleDragOver}
             onDrop={(e, task) => dragDrop.handleDrop(e, task, currentDate, tasks)}
+            onAddSubTask={(taskId, title) => taskOps.addSubTask(currentDate, taskId, title)}
+            onToggleSubTask={(taskId, subTaskId) => taskOps.toggleSubTask(currentDate, taskId, subTaskId)}
+            onDeleteSubTask={(taskId, subTaskId) => taskOps.deleteSubTask(currentDate, taskId, subTaskId)}
+            onEditSubTask={(taskId, subTaskId, newTitle) => taskOps.editSubTask(currentDate, taskId, subTaskId, newTitle)}
+            onAddTaskClick={() => setShowAddTaskModal(true)}
           />
-        ) : (
-          <WeekView
-            weekDays={weekDays}
-            allTasks={allTasks}
-            onDayClick={handleDayClick}
-          />
+        </div>
+
+        {/* Week View - Always mounted, visibility controlled by CSS */}
+            <div className={`view-wrapper ${viewMode === 'week' ? 'active' : 'inactive'}`}>
+              <WeekView
+                weekDays={weekDays}
+                allTasks={allTasks}
+                onDayClick={handleDayClick}
+              />
+            </div>
+          </>
         )}
       </div>
+
+      {/* Add Task Modal */}
+      <Modal
+        show={showAddTaskModal}
+        title="Add New Task"
+        className="add-task-modal"
+        onCancel={() => {
+          setShowAddTaskModal(false)
+          resetNewTaskForm()
+        }}
+      >
+        <TaskForm
+          newTaskTitle={newTaskTitle}
+          setNewTaskTitle={setNewTaskTitle}
+          newTaskDescription={newTaskDescription}
+          setNewTaskDescription={setNewTaskDescription}
+          newTaskWeight={newTaskWeight}
+          setNewTaskWeight={setNewTaskWeight}
+          isRecurring={recurringTasks.isRecurring}
+          onSubmit={addTask}
+          onRecurringClick={() => recurringTasks.setShowRecurringModal(true)}
+          newTaskSubtasks={newTaskSubtasks}
+          setNewTaskSubtasks={setNewTaskSubtasks}
+        />
+      </Modal>
 
       {/* Delete Confirmation Modal */}
       <Modal
@@ -292,7 +327,7 @@ function App() {
             label: 'Edit This and Future Instances',
             onClick: () => {
               editThisAndFuture(taskOps.selectedTask)
-              taskOps.setSelectedTask(null)
+              // Don't clear selectedTask here - it's needed in saveEdit to know we're editing the series
             },
             variant: 'warning'
           }
@@ -366,6 +401,9 @@ function App() {
         onConfirmReschedule={taskOps.confirmReschedule}
         onRescheduleThisAndFuture={taskOps.rescheduleThisAndFuture}
       />
+
+      {/* AI Chat Assistant */}
+      <AIChat />
     </div>
   )
 }

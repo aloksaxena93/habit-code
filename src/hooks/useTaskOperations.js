@@ -139,6 +139,16 @@ export function useTaskOperations(allTasks, setAllTasks) {
       if (!updatedAllTasks[targetDate]) {
         updatedAllTasks[targetDate] = []
       }
+
+      // Copy subtasks and reset completion
+      const copiedSubTasks = (task.subtasks || []).map(st => ({
+        ...st,
+        id: crypto.randomUUID(),
+        completed: false,
+        completedAt: null,
+        createdAt: new Date().toISOString()
+      }))
+
       const copiedTask = {
         ...task,
         id: crypto.randomUUID(),
@@ -146,7 +156,8 @@ export function useTaskOperations(allTasks, setAllTasks) {
         order: updatedAllTasks[targetDate].length,
         recurringId: null,
         isRecurring: false,
-        recurrencePattern: null
+        recurrencePattern: null,
+        subtasks: copiedSubTasks
       }
       updatedAllTasks[targetDate] = [...updatedAllTasks[targetDate], copiedTask]
     }
@@ -184,6 +195,16 @@ export function useTaskOperations(allTasks, setAllTasks) {
             if (!updatedAllTasks[newDateString]) {
               updatedAllTasks[newDateString] = []
             }
+
+            // Copy subtasks and reset completion
+            const copiedSubTasks = (instance.subtasks || []).map(st => ({
+              ...st,
+              id: crypto.randomUUID(),
+              completed: false,
+              completedAt: null,
+              createdAt: new Date().toISOString()
+            }))
+
             const copiedTask = {
               ...instance,
               id: crypto.randomUUID(),
@@ -191,7 +212,8 @@ export function useTaskOperations(allTasks, setAllTasks) {
               order: updatedAllTasks[newDateString].length,
               recurringId: null,
               isRecurring: false,
-              recurrencePattern: null
+              recurrencePattern: null,
+              subtasks: copiedSubTasks
             }
             updatedAllTasks[newDateString] = [...updatedAllTasks[newDateString], copiedTask]
           }
@@ -215,6 +237,97 @@ export function useTaskOperations(allTasks, setAllTasks) {
 
   const handleRescheduleDateSelect = (dateString) => {
     setRescheduleDate(dateString)
+  }
+
+  // Sub-task operations
+  const addSubTask = (currentDate, taskId, subTaskTitle) => {
+    const tasks = allTasks[currentDate] || []
+    const updatedTasks = tasks.map(task => {
+      if (task.id === taskId) {
+        const newSubTask = {
+          id: crypto.randomUUID(),
+          title: subTaskTitle,
+          completed: false,
+          createdAt: new Date().toISOString(),
+          completedAt: null
+        }
+        return {
+          ...task,
+          subtasks: [...(task.subtasks || []), newSubTask]
+        }
+      }
+      return task
+    })
+    setAllTasks({
+      ...allTasks,
+      [currentDate]: updatedTasks
+    })
+  }
+
+  const toggleSubTask = (currentDate, taskId, subTaskId) => {
+    const tasks = allTasks[currentDate] || []
+    const updatedTasks = tasks.map(task => {
+      if (task.id === taskId) {
+        const updatedSubTasks = (task.subtasks || []).map(st =>
+          st.id === subTaskId
+            ? {
+                ...st,
+                completed: !st.completed,
+                completedAt: !st.completed ? new Date().toISOString() : null
+              }
+            : st
+        )
+        return {
+          ...task,
+          subtasks: updatedSubTasks
+        }
+      }
+      return task
+    })
+    setAllTasks({
+      ...allTasks,
+      [currentDate]: updatedTasks
+    })
+  }
+
+  const deleteSubTask = (currentDate, taskId, subTaskId) => {
+    const tasks = allTasks[currentDate] || []
+    const updatedTasks = tasks.map(task => {
+      if (task.id === taskId) {
+        const updatedSubTasks = (task.subtasks || []).filter(st => st.id !== subTaskId)
+        return {
+          ...task,
+          subtasks: updatedSubTasks
+        }
+      }
+      return task
+    })
+    setAllTasks({
+      ...allTasks,
+      [currentDate]: updatedTasks
+    })
+  }
+
+  const editSubTask = (currentDate, taskId, subTaskId, newTitle) => {
+    const tasks = allTasks[currentDate] || []
+    const updatedTasks = tasks.map(task => {
+      if (task.id === taskId) {
+        const updatedSubTasks = (task.subtasks || []).map(st =>
+          st.id === subTaskId
+            ? { ...st, title: newTitle }
+            : st
+        )
+        return {
+          ...task,
+          subtasks: updatedSubTasks
+        }
+      }
+      return task
+    })
+    setAllTasks({
+      ...allTasks,
+      [currentDate]: updatedTasks
+    })
   }
 
   return {
@@ -254,5 +367,11 @@ export function useTaskOperations(allTasks, setAllTasks) {
     rescheduleThisAndFuture,
     confirmReschedule,
     handleRescheduleDateSelect,
+
+    // Sub-task operations
+    addSubTask,
+    toggleSubTask,
+    deleteSubTask,
+    editSubTask,
   }
 }

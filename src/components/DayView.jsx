@@ -22,7 +22,12 @@ function DayView({
   onDragStart,
   onDragEnd,
   onDragOver,
-  onDrop
+  onDrop,
+  onAddSubTask,
+  onToggleSubTask,
+  onDeleteSubTask,
+  onEditSubTask,
+  onAddTaskClick
 }) {
   const progress = calculateProgress(tasks)
   const isToday = currentDate === getTodayString()
@@ -71,9 +76,18 @@ function DayView({
             onDragEnd={onDragEnd}
             onDragOver={onDragOver}
             onDrop={onDrop}
+            onAddSubTask={onAddSubTask}
+            onToggleSubTask={onToggleSubTask}
+            onDeleteSubTask={onDeleteSubTask}
+            onEditSubTask={onEditSubTask}
           />
         ))
       )}
+
+      {/* Add Task Button */}
+      <div className="add-task-bar" onClick={onAddTaskClick}>
+        <span className="add-task-text">+ Add Task</span>
+      </div>
     </div>
   )
 }

@@ -32,11 +32,22 @@ export function useRecurringTasks(allTasks, setAllTasks, currentDate) {
 
       if (shouldInclude) {
         const dateString = format(date, 'yyyy-MM-dd')
+
+        // Copy subtasks and reset their completion status
+        const copiedSubTasks = (baseTask.subtasks || []).map(st => ({
+          ...st,
+          id: crypto.randomUUID(),
+          completed: false,
+          completedAt: null,
+          createdAt: new Date().toISOString()
+        }))
+
         const instance = {
           ...baseTask,
           id: crypto.randomUUID(),
           date: dateString,
           recurringId: recurringId,
+          subtasks: copiedSubTasks
         }
         instances.push({ date: dateString, task: instance })
       }
