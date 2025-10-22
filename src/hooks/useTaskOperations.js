@@ -1,10 +1,19 @@
 import { useState } from 'react'
 import { format, parseISO } from 'date-fns'
+import {
+  updateTaskInDate,
+  deleteTaskFromDate,
+  updateRecurringTasks,
+  deleteRecurringTasks
+} from '../utils/taskOperations'
 
 /**
  * Custom hook for task CRUD operations (add, edit, delete, toggle, reschedule)
+ * @param {Object} allTasks - All tasks by date
+ * @param {Function} setAllTasks - Function to update all tasks
+ * @param {Function} updateTaskInDB - Function to persist updates to database
  */
-export function useTaskOperations(allTasks, setAllTasks) {
+export function useTaskOperations(allTasks, setAllTasks, updateTaskInDB = null) {
   const [editingTaskId, setEditingTaskId] = useState(null)
   const [editTitle, setEditTitle] = useState('')
   const [editDescription, setEditDescription] = useState('')
@@ -26,43 +35,19 @@ export function useTaskOperations(allTasks, setAllTasks) {
   }
 
   const toggleTask = (currentDate, id) => {
-    const tasks = allTasks[currentDate] || []
-    const updatedTasks = tasks.map(task =>
-      task.id === id
-        ? {
-            ...task,
-            completed: !task.completed,
-            completedAt: !task.completed ? new Date().toISOString() : null
-          }
-        : task
-    )
-    setAllTasks({
-      ...allTasks,
-      [currentDate]: updatedTasks
-    })
+    setAllTasks(updateTaskInDate(allTasks, currentDate, id, task => ({
+      ...task,
+      completed: !task.completed,
+      completedAt: !task.completed ? new Date().toISOString() : null
+    })))
   }
 
   const deleteTaskInstance = (currentDate, id) => {
-    const tasks = allTasks[currentDate] || []
-    const updatedTasks = tasks.filter(task => task.id !== id)
-    setAllTasks({
-      ...allTasks,
-      [currentDate]: updatedTasks
-    })
+    setAllTasks(deleteTaskFromDate(allTasks, currentDate, id))
   }
 
   const deleteThisAndFuture = (task) => {
-    const updatedAllTasks = { ...allTasks }
-
-    Object.keys(updatedAllTasks).forEach(date => {
-      if (date >= task.date) {
-        updatedAllTasks[date] = updatedAllTasks[date].filter(
-          t => t.recurringId !== task.recurringId
-        )
-      }
-    })
-
-    setAllTasks(updatedAllTasks)
+    setAllTasks(deleteRecurringTasks(allTasks, task.recurringId, task.date))
   }
 
   const startEditingTask = (task) => {
@@ -72,40 +57,45 @@ export function useTaskOperations(allTasks, setAllTasks) {
     setEditWeight(task.weight || 1)
   }
 
-  const saveEdit = (currentDate) => {
+  const saveEdit = async (currentDate) => {
     if (editTitle.trim() === '') return
 
     const tasks = allTasks[currentDate] || []
     const taskBeingEdited = tasks.find(t => t.id === editingTaskId)
 
+    const updates = {
+      title: editTitle,
+      description: editDescription,
+      weight: editWeight
+    }
+
     // Check if we're editing a recurring task series
     if (selectedTask && selectedTask.recurringId && taskBeingEdited.recurringId === selectedTask.recurringId) {
-      // Edit this and all future instances
-      const updatedAllTasks = { ...allTasks }
-
-      Object.keys(updatedAllTasks).forEach(date => {
-        if (date >= taskBeingEdited.date) {
-          updatedAllTasks[date] = updatedAllTasks[date].map(t =>
-            t.recurringId === taskBeingEdited.recurringId
-              ? { ...t, title: editTitle, description: editDescription, weight: editWeight }
-              : t
-          )
-        }
-      })
-
-      setAllTasks(updatedAllTasks)
+      // Edit this and all future instances (TODO: implement in database)
+      setAllTasks(updateRecurringTasks(
+        allTasks,
+        taskBeingEdited.recurringId,
+        taskBeingEdited.date,
+        updates
+      ))
       setSelectedTask(null)
     } else {
       // Edit only this instance
-      const updatedTasks = tasks.map(task =>
-        task.id === editingTaskId
-          ? { ...task, title: editTitle, description: editDescription, weight: editWeight }
-          : task
-      )
-      setAllTasks({
-        ...allTasks,
-        [currentDate]: updatedTasks
-      })
+      if (updateTaskInDB) {
+        // Database function handles optimistic update
+        await updateTaskInDB(editingTaskId, updates)
+      } else {
+        // Fallback to local state only (for backwards compatibility)
+        const updatedTasks = tasks.map(task =>
+          task.id === editingTaskId
+            ? { ...task, ...updates }
+            : task
+        )
+        setAllTasks({
+          ...allTasks,
+          [currentDate]: updatedTasks
+        })
+      }
     }
 
     resetEditForm()
@@ -241,93 +231,48 @@ export function useTaskOperations(allTasks, setAllTasks) {
 
   // Sub-task operations
   const addSubTask = (currentDate, taskId, subTaskTitle) => {
-    const tasks = allTasks[currentDate] || []
-    const updatedTasks = tasks.map(task => {
-      if (task.id === taskId) {
-        const newSubTask = {
-          id: crypto.randomUUID(),
-          title: subTaskTitle,
-          completed: false,
-          createdAt: new Date().toISOString(),
-          completedAt: null
-        }
-        return {
-          ...task,
-          subtasks: [...(task.subtasks || []), newSubTask]
-        }
-      }
-      return task
-    })
-    setAllTasks({
-      ...allTasks,
-      [currentDate]: updatedTasks
-    })
+    const newSubTask = {
+      id: crypto.randomUUID(),
+      title: subTaskTitle,
+      completed: false,
+      createdAt: new Date().toISOString(),
+      completedAt: null
+    }
+    setAllTasks(updateTaskInDate(allTasks, currentDate, taskId, task => ({
+      ...task,
+      subtasks: [...(task.subtasks || []), newSubTask]
+    })))
   }
 
   const toggleSubTask = (currentDate, taskId, subTaskId) => {
-    const tasks = allTasks[currentDate] || []
-    const updatedTasks = tasks.map(task => {
-      if (task.id === taskId) {
-        const updatedSubTasks = (task.subtasks || []).map(st =>
-          st.id === subTaskId
-            ? {
-                ...st,
-                completed: !st.completed,
-                completedAt: !st.completed ? new Date().toISOString() : null
-              }
-            : st
-        )
-        return {
-          ...task,
-          subtasks: updatedSubTasks
-        }
-      }
-      return task
-    })
-    setAllTasks({
-      ...allTasks,
-      [currentDate]: updatedTasks
-    })
+    setAllTasks(updateTaskInDate(allTasks, currentDate, taskId, task => ({
+      ...task,
+      subtasks: (task.subtasks || []).map(st =>
+        st.id === subTaskId
+          ? {
+              ...st,
+              completed: !st.completed,
+              completedAt: !st.completed ? new Date().toISOString() : null
+            }
+          : st
+      )
+    })))
   }
 
   const deleteSubTask = (currentDate, taskId, subTaskId) => {
-    const tasks = allTasks[currentDate] || []
-    const updatedTasks = tasks.map(task => {
-      if (task.id === taskId) {
-        const updatedSubTasks = (task.subtasks || []).filter(st => st.id !== subTaskId)
-        return {
-          ...task,
-          subtasks: updatedSubTasks
-        }
-      }
-      return task
-    })
-    setAllTasks({
-      ...allTasks,
-      [currentDate]: updatedTasks
-    })
+    setAllTasks(updateTaskInDate(allTasks, currentDate, taskId, task => ({
+      ...task,
+      subtasks: (task.subtasks || []).filter(st => st.id !== subTaskId)
+    })))
   }
 
   const editSubTask = (currentDate, taskId, subTaskId, newTitle) => {
-    const tasks = allTasks[currentDate] || []
-    const updatedTasks = tasks.map(task => {
-      if (task.id === taskId) {
-        const updatedSubTasks = (task.subtasks || []).map(st =>
-          st.id === subTaskId
-            ? { ...st, title: newTitle }
-            : st
-        )
-        return {
-          ...task,
-          subtasks: updatedSubTasks
-        }
-      }
-      return task
-    })
-    setAllTasks({
-      ...allTasks,
-      [currentDate]: updatedTasks
-    })
+    setAllTasks(updateTaskInDate(allTasks, currentDate, taskId, task => ({
+      ...task,
+      subtasks: (task.subtasks || []).map(st =>
+        st.id === subTaskId ? { ...st, title: newTitle } : st
+      )
+    })))
   }
 
   return {

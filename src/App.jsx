@@ -8,7 +8,7 @@ import WeekView from './components/WeekView'
 import RecurringModal from './components/modals/RecurringModal'
 import RescheduleModals from './components/modals/RescheduleModals'
 import AIChat from './components/AIChat'
-import { useSupabase } from './hooks/useSupabase'
+import { useTaskData } from './hooks/useTaskData'
 import { useTaskOperations } from './hooks/useTaskOperations'
 import { useRecurringTasks } from './hooks/useRecurringTasks'
 import { useDragAndDrop } from './hooks/useDragAndDrop'
@@ -34,10 +34,14 @@ function App() {
   const [showDatePickerModal, setShowDatePickerModal] = useState(false)
   const [showAddTaskModal, setShowAddTaskModal] = useState(false)
 
-  // Custom hooks
-  const { context, setContext, allTasks, setAllTasks, isLoading } = useSupabase()
+  // Custom hooks - unified data layer
+  const { context, setContext, allTasks, setAllTasks, isLoading, operations } = useTaskData()
+  const {
+    createTask, updateTask, deleteTask, toggleTaskComplete,
+    createSubtask, updateSubtask, deleteSubtask, toggleSubtaskComplete
+  } = operations
 
-  const taskOps = useTaskOperations(allTasks, setAllTasks)
+  const taskOps = useTaskOperations(allTasks, setAllTasks, updateTask)
 
   const recurringTasks = useRecurringTasks(allTasks, setAllTasks, currentDate)
 
@@ -55,37 +59,29 @@ function App() {
   }
 
   // Add task handler
-  const addTask = (e) => {
+  const addTask = async (e) => {
     e.preventDefault()
     if (newTaskTitle.trim() === '') return
 
-    const baseTask = {
+    const taskData = {
       title: newTaskTitle,
       description: newTaskDescription,
-      completed: false,
       weight: newTaskWeight,
-      createdAt: new Date().toISOString(),
-      completedAt: null,
+      date: currentDate,
       subtasks: newTaskSubtasks,
     }
 
     if (recurringTasks.isRecurring && recurringTasks.recurrenceEndDate) {
-      // Add recurring task using hook
-      recurringTasks.addRecurringTask(baseTask)
-    } else {
-      // Regular one-time task
-      const task = {
-        ...baseTask,
-        id: crypto.randomUUID(),
-        date: currentDate,
-        order: tasks.length,
-        isRecurring: false,
-      }
-
-      setAllTasks({
-        ...allTasks,
-        [currentDate]: [...tasks, task]
+      // Add recurring task using hook (TODO: implement in database)
+      recurringTasks.addRecurringTask({
+        ...taskData,
+        completed: false,
+        createdAt: new Date().toISOString(),
+        completedAt: null,
       })
+    } else {
+      // Regular one-time task - save to database
+      await createTask(taskData)
     }
 
     resetNewTaskForm()
@@ -98,7 +94,8 @@ function App() {
       taskOps.setSelectedTask(task)
       setShowDeleteModal(true)
     } else {
-      taskOps.deleteTaskInstance(currentDate, task.id)
+      // Delete from database
+      deleteTask(task.id)
     }
   }
 
@@ -221,7 +218,10 @@ function App() {
             setEditDescription={taskOps.setEditDescription}
             editWeight={taskOps.editWeight}
             setEditWeight={taskOps.setEditWeight}
-            onToggleTask={(id) => taskOps.toggleTask(currentDate, id)}
+            onToggleTask={(id) => {
+              const task = tasks.find(t => t.id === id)
+              if (task) toggleTaskComplete(id, task.completed)
+            }}
             onEditClick={handleEditClick}
             onDeleteClick={handleDeleteClick}
             onSaveEdit={() => taskOps.saveEdit(currentDate)}
@@ -231,10 +231,14 @@ function App() {
             onDragEnd={dragDrop.handleDragEnd}
             onDragOver={dragDrop.handleDragOver}
             onDrop={(e, task) => dragDrop.handleDrop(e, task, currentDate, tasks)}
-            onAddSubTask={(taskId, title) => taskOps.addSubTask(currentDate, taskId, title)}
-            onToggleSubTask={(taskId, subTaskId) => taskOps.toggleSubTask(currentDate, taskId, subTaskId)}
-            onDeleteSubTask={(taskId, subTaskId) => taskOps.deleteSubTask(currentDate, taskId, subTaskId)}
-            onEditSubTask={(taskId, subTaskId, newTitle) => taskOps.editSubTask(currentDate, taskId, subTaskId, newTitle)}
+            onAddSubTask={(taskId, title) => createSubtask(taskId, title)}
+            onToggleSubTask={(taskId, subTaskId) => {
+              const task = tasks.find(t => t.id === taskId)
+              const subtask = task?.subtasks?.find(st => st.id === subTaskId)
+              if (subtask) toggleSubtaskComplete(subTaskId, subtask.completed)
+            }}
+            onDeleteSubTask={(taskId, subTaskId) => deleteSubtask(subTaskId)}
+            onEditSubTask={(taskId, subTaskId, newTitle) => updateSubtask(subTaskId, { title: newTitle })}
             onAddTaskClick={() => setShowAddTaskModal(true)}
           />
         </div>
@@ -285,7 +289,7 @@ function App() {
           {
             label: 'Delete This Instance Only',
             onClick: () => {
-              taskOps.deleteTaskInstance(currentDate, taskOps.selectedTask.id)
+              deleteTask(taskOps.selectedTask.id)
               setShowDeleteModal(false)
               taskOps.setSelectedTask(null)
             },
@@ -294,6 +298,7 @@ function App() {
           {
             label: 'Delete This and Future Instances',
             onClick: () => {
+              // TODO: Implement delete recurring series in database
               taskOps.deleteThisAndFuture(taskOps.selectedTask)
               setShowDeleteModal(false)
               taskOps.setSelectedTask(null)
