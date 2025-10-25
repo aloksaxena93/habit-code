@@ -20,7 +20,7 @@ CREATE TABLE tasks (
   title TEXT NOT NULL,
   description TEXT,
   context TEXT NOT NULL CHECK (context IN ('personal', 'work')),
-  weight INTEGER DEFAULT 1,
+  weight NUMERIC(4,2) DEFAULT 1,
 
   -- Date and completion
   date DATE NOT NULL,

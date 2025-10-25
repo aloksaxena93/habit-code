@@ -1,3 +1,5 @@
+import { useSortable } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import SubTaskList from './SubTaskList'
 import { useAutoResizeTextarea } from '../hooks/useAutoResizeTextarea'
 
@@ -18,10 +20,6 @@ function TaskItem({
   onSaveEdit,
   onCancelEdit,
   onReschedule,
-  onDragStart,
-  onDragEnd,
-  onDragOver,
-  onDrop,
   onAddSubTask,
   onToggleSubTask,
   onDeleteSubTask,
@@ -33,6 +31,23 @@ function TaskItem({
 
   // Auto-resize textarea for edit mode
   const editDescriptionRef = useAutoResizeTextarea(editDescription, 300)
+
+  // @dnd-kit sortable hook
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+    setActivatorNodeRef,
+  } = useSortable({ id: task.id, disabled: isEditing })
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  }
 
   // Weight badge logic
   const weight = task.weight || 1
@@ -46,12 +61,10 @@ function TaskItem({
 
   return (
     <div
-      className={`task-item ${task.completed ? 'completed' : ''} ${isExpanded ? 'expanded' : ''} ${isEditing ? 'editing' : ''}`}
-      draggable={!isEditing}
-      onDragStart={(e) => onDragStart(e, task)}
-      onDragEnd={onDragEnd}
-      onDragOver={onDragOver}
-      onDrop={(e) => onDrop(e, task)}
+      ref={setNodeRef}
+      style={style}
+      className={`task-item ${task.completed ? 'completed' : ''} ${isExpanded ? 'expanded' : ''} ${isEditing ? 'editing' : ''} ${isDragging ? 'dragging' : ''}`}
+      {...attributes}
     >
       {isEditing ? (
         <div className="task-edit-form">
@@ -91,7 +104,15 @@ function TaskItem({
         </div>
       ) : (
         <>
-          <div className="task-header" onClick={onExpand}>
+          <div className="task-header">
+            {/* Drag handle */}
+            <span
+              className="drag-handle"
+              ref={setActivatorNodeRef}
+              {...listeners}
+            >
+              ⋮⋮
+            </span>
             <input
               type="checkbox"
               checked={task.completed}
@@ -101,7 +122,7 @@ function TaskItem({
               }}
               onClick={(e) => e.stopPropagation()}
             />
-            <span className="task-title">
+            <span className="task-title" onClick={onExpand}>
               {task.title}
               {task.recurringId && (
                 <span className="recurring-badge" title="Recurring task">

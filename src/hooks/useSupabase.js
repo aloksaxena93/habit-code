@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { createClient } from '@supabase/supabase-js'
+import { useOperationLog } from './useOperationLog'
 
 // Initialize Supabase client from environment variables
 const supabase = createClient(
@@ -18,6 +19,9 @@ export function useSupabase() {
   const [context, setContext] = useState('personal')
   const [allTasks, setAllTasks] = useState({})
   const [isLoading, setIsLoading] = useState(true)
+
+  // Operation log for undo/redo
+  const operationLog = useOperationLog()
 
   // Fetch tasks from Supabase
   const fetchTasks = async () => {
@@ -124,6 +128,18 @@ export function useSupabase() {
   // Database operation helpers
   const deleteTask = async (taskId) => {
     try {
+      // Find the task before deleting (for undo)
+      let deletedTask = null
+      for (const date in allTasks) {
+        const task = allTasks[date].find(t => t.id === taskId)
+        if (task) {
+          deletedTask = { ...task }
+          break
+        }
+      }
+
+      if (!deletedTask) return
+
       // Optimistic update - remove from UI immediately
       const updatedTasks = {}
       Object.keys(allTasks).forEach(date => {
@@ -139,18 +155,37 @@ export function useSupabase() {
         .eq('user_id', DEV_USER_ID)
 
       if (error) {
-        // If error, revert by refetching
         console.error('Error deleting task:', error)
         await fetchTasks()
+        return
       }
+
+      // Log operation for undo
+      operationLog.logOperation({
+        type: 'delete',
+        taskId,
+        task: deletedTask
+      })
     } catch (error) {
       console.error('Error deleting task:', error)
-      await fetchTasks() // Revert on error
+      await fetchTasks()
     }
   }
 
   const updateTask = async (taskId, updates) => {
     try {
+      // Find the task before updating (for undo)
+      let oldTask = null
+      for (const date in allTasks) {
+        const task = allTasks[date].find(t => t.id === taskId)
+        if (task) {
+          oldTask = { ...task }
+          break
+        }
+      }
+
+      if (!oldTask) return
+
       // Optimistic update - update UI immediately
       const updatedTasks = {}
       Object.keys(allTasks).forEach(date => {
@@ -168,13 +203,21 @@ export function useSupabase() {
         .eq('user_id', DEV_USER_ID)
 
       if (error) {
-        // If error, revert by refetching
         console.error('Error updating task:', error)
         await fetchTasks()
+        return
       }
+
+      // Log operation for undo
+      operationLog.logOperation({
+        type: 'update',
+        taskId,
+        updates,
+        previousState: oldTask
+      })
     } catch (error) {
       console.error('Error updating task:', error)
-      await fetchTasks() // Revert on error
+      await fetchTasks()
     }
   }
 
@@ -183,6 +226,50 @@ export function useSupabase() {
       completed: !currentCompleted,
       completed_at: !currentCompleted ? new Date().toISOString() : null
     })
+  }
+
+  const updateTaskOrder = async (taskId, newOrder) => {
+    try {
+      const { error } = await supabase
+        .from('tasks')
+        .update({ task_order: newOrder })
+        .eq('id', taskId)
+        .eq('user_id', DEV_USER_ID)
+
+      if (error) {
+        console.error('Error updating task order:', error)
+        await fetchTasks()
+      }
+    } catch (error) {
+      console.error('Error updating task order:', error)
+      await fetchTasks()
+    }
+  }
+
+  const batchUpdateTaskOrders = async (updates) => {
+    try {
+      // updates is an array of { id, task_order }
+      // Supabase doesn't support batch updates directly, so we'll do them in parallel
+      const updatePromises = updates.map(({ id, task_order }) =>
+        supabase
+          .from('tasks')
+          .update({ task_order })
+          .eq('id', id)
+          .eq('user_id', DEV_USER_ID)
+      )
+
+      const results = await Promise.all(updatePromises)
+
+      // Check for errors
+      const errors = results.filter(r => r.error)
+      if (errors.length > 0) {
+        console.error('Errors updating task orders:', errors)
+        await fetchTasks()
+      }
+    } catch (error) {
+      console.error('Error batch updating task orders:', error)
+      await fetchTasks()
+    }
   }
 
   const createTask = async (taskData) => {
@@ -259,6 +346,7 @@ export function useSupabase() {
       if (createError) throw createError
 
       // Create subtasks if provided
+      let createdSubtasks = []
       if (taskData.subtasks && taskData.subtasks.length > 0) {
         const subtasksToInsert = taskData.subtasks.map((st, index) => ({
           task_id: newTask.id,
@@ -267,20 +355,29 @@ export function useSupabase() {
           completed: false
         }))
 
-        const { error: subtasksError } = await supabase
+        const { data: newSubtasks, error: subtasksError } = await supabase
           .from('subtasks')
           .insert(subtasksToInsert)
+          .select()
 
         if (subtasksError) throw subtasksError
+        createdSubtasks = newSubtasks || []
       }
 
       // Replace optimistic task with real task from DB
       setAllTasks(prev => ({
         ...prev,
         [dateKey]: prev[dateKey].map(task =>
-          task.id === tempId ? { ...newTask, subtasks: optimisticTask.subtasks } : task
+          task.id === tempId ? { ...newTask, subtasks: createdSubtasks } : task
         )
       }))
+
+      // Log operation for undo
+      operationLog.logOperation({
+        type: 'create',
+        taskId: newTask.id,
+        task: newTask
+      })
 
       return newTask
     } catch (error) {
@@ -399,6 +496,352 @@ export function useSupabase() {
     })
   }
 
+  const addSubtaskToRecurringSeries = async (recurringId, startDate, subtaskTitle) => {
+    try {
+      // Get all recurring tasks from startDate forward
+      const { data: recurringTasks, error: fetchError } = await supabase
+        .from('tasks')
+        .select('id, date')
+        .eq('recurring_id', recurringId)
+        .eq('user_id', DEV_USER_ID)
+        .gte('date', startDate)
+        .order('date', { ascending: true })
+
+      if (fetchError) throw fetchError
+
+      // For each task, get the max subtask order and add the new subtask
+      const subtasksToInsert = []
+
+      for (const task of recurringTasks) {
+        // Get max subtask order for this task
+        const { data: existingSubtasks } = await supabase
+          .from('subtasks')
+          .select('subtask_order')
+          .eq('task_id', task.id)
+          .order('subtask_order', { ascending: false })
+          .limit(1)
+
+        const nextOrder = existingSubtasks?.length > 0 ? existingSubtasks[0].subtask_order + 1 : 0
+
+        subtasksToInsert.push({
+          task_id: task.id,
+          title: subtaskTitle,
+          subtask_order: nextOrder,
+          completed: false
+        })
+      }
+
+      // Batch insert all subtasks
+      const { error: insertError } = await supabase
+        .from('subtasks')
+        .insert(subtasksToInsert)
+
+      if (insertError) throw insertError
+
+      // Refetch tasks to update UI
+      await fetchTasks()
+
+      return { success: true }
+    } catch (error) {
+      console.error('Error adding subtask to recurring series:', error)
+      throw error
+    }
+  }
+
+  // Recurring task operations
+  const createRecurringTasks = async (taskInstances) => {
+    // taskInstances is array of task objects with all dates generated
+    const recurringId = crypto.randomUUID()
+
+    try {
+      // Prepare all task instances for batch insert
+      const tasksToInsert = []
+      const subtasksToInsert = []
+
+      // OPTIMIZATION: Get all unique dates and fetch max orders in a single query
+      const uniqueDates = [...new Set(taskInstances.map(i => i.date))]
+
+      const { data: existingTasks } = await supabase
+        .from('tasks')
+        .select('date, task_order')
+        .eq('user_id', DEV_USER_ID)
+        .in('date', uniqueDates)
+        .order('task_order', { ascending: false })
+
+      // Build a map of date -> max order
+      const orderMap = {}
+      existingTasks?.forEach(row => {
+        if (!orderMap[row.date] || orderMap[row.date] < row.task_order) {
+          orderMap[row.date] = row.task_order
+        }
+      })
+
+      // Now build all tasks using the order map
+      for (const instance of taskInstances) {
+        const nextOrder = (orderMap[instance.date] ?? -1) + 1
+        orderMap[instance.date] = nextOrder  // Increment for next task on same date
+
+        const taskId = crypto.randomUUID()
+
+        tasksToInsert.push({
+          id: taskId,
+          user_id: DEV_USER_ID,
+          title: instance.title,
+          description: instance.description || '',
+          date: instance.date,
+          context: context,
+          weight: instance.weight || 1,
+          task_order: nextOrder,
+          completed: false,
+          is_recurring: true,
+          recurring_id: recurringId,
+          recurrence_frequency: instance.recurrenceFrequency,
+          recurrence_end_date: instance.recurrenceEndDate,
+          selected_days_of_week: instance.selectedDaysOfWeek
+        })
+
+        // Prepare subtasks for this instance
+        if (instance.subtasks && instance.subtasks.length > 0) {
+          instance.subtasks.forEach((st, index) => {
+            subtasksToInsert.push({
+              task_id: taskId,
+              title: typeof st === 'string' ? st : st.title,
+              subtask_order: index,
+              completed: false
+            })
+          })
+        }
+      }
+
+      // Batch insert all tasks
+      const { error: tasksError } = await supabase
+        .from('tasks')
+        .insert(tasksToInsert)
+
+      if (tasksError) throw tasksError
+
+      // Batch insert all subtasks
+      if (subtasksToInsert.length > 0) {
+        const { error: subtasksError } = await supabase
+          .from('subtasks')
+          .insert(subtasksToInsert)
+
+        if (subtasksError) throw subtasksError
+      }
+
+      // Refetch to get all instances with proper formatting
+      await fetchTasks()
+
+      return { success: true, recurringId }
+    } catch (error) {
+      console.error('Error creating recurring tasks:', error)
+      throw error
+    }
+  }
+
+  const deleteRecurringTaskSeries = async (recurringId, startDate) => {
+    try {
+      // Delete all instances from startDate forward
+      const { error } = await supabase
+        .from('tasks')
+        .delete()
+        .eq('recurring_id', recurringId)
+        .eq('user_id', DEV_USER_ID)
+        .gte('date', startDate)
+
+      if (error) throw error
+
+      // Optimistically update UI
+      const updatedTasks = {}
+      Object.keys(allTasks).forEach(date => {
+        if (date >= startDate) {
+          updatedTasks[date] = allTasks[date].filter(t => t.recurringId !== recurringId)
+        } else {
+          updatedTasks[date] = allTasks[date]
+        }
+      })
+      setAllTasks(updatedTasks)
+    } catch (error) {
+      console.error('Error deleting recurring task series:', error)
+      await fetchTasks()
+    }
+  }
+
+  const updateRecurringTaskSeries = async (recurringId, startDate, updates) => {
+    try {
+      // Update all instances from startDate forward
+      const { error } = await supabase
+        .from('tasks')
+        .update(updates)
+        .eq('recurring_id', recurringId)
+        .eq('user_id', DEV_USER_ID)
+        .gte('date', startDate)
+
+      if (error) throw error
+
+      // Optimistically update UI
+      const updatedTasks = {}
+      Object.keys(allTasks).forEach(date => {
+        if (date >= startDate) {
+          updatedTasks[date] = allTasks[date].map(task =>
+            task.recurringId === recurringId ? { ...task, ...updates } : task
+          )
+        } else {
+          updatedTasks[date] = allTasks[date]
+        }
+      })
+      setAllTasks(updatedTasks)
+    } catch (error) {
+      console.error('Error updating recurring task series:', error)
+      await fetchTasks()
+    }
+  }
+
+  // Reschedule operations
+  const rescheduleTask = async (taskId, newDate) => {
+    try {
+      // Find the task
+      let task = null
+      for (const date in allTasks) {
+        const found = allTasks[date].find(t => t.id === taskId)
+        if (found) {
+          task = found
+          break
+        }
+      }
+
+      if (!task) return
+
+      // Optimistically update UI
+      const updatedTasks = {}
+      Object.keys(allTasks).forEach(date => {
+        if (date === task.date) {
+          // Remove from old date
+          updatedTasks[date] = allTasks[date].filter(t => t.id !== taskId)
+        } else if (date === newDate) {
+          // Add to new date
+          updatedTasks[date] = [...(allTasks[date] || []), { ...task, date: newDate }]
+        } else {
+          updatedTasks[date] = allTasks[date]
+        }
+      })
+
+      // Handle case where newDate doesn't exist yet
+      if (!updatedTasks[newDate]) {
+        updatedTasks[newDate] = [{ ...task, date: newDate }]
+      }
+
+      setAllTasks(updatedTasks)
+
+      // Update database
+      const { error } = await supabase
+        .from('tasks')
+        .update({ date: newDate })
+        .eq('id', taskId)
+        .eq('user_id', DEV_USER_ID)
+
+      if (error) {
+        console.error('Error rescheduling task:', error)
+        await fetchTasks()
+      }
+    } catch (error) {
+      console.error('Error rescheduling task:', error)
+      await fetchTasks()
+    }
+  }
+
+  // Undo/Redo operations
+  const undo = async () => {
+    const operation = operationLog.getUndoOperation()
+    if (!operation) return
+
+    try {
+      if (operation.type === 'delete') {
+        // Re-create the deleted task
+        await createTaskDirect(operation.task)
+      } else if (operation.type === 'create') {
+        // Delete the created task
+        await deleteTaskDirect(operation.taskId)
+      } else if (operation.type === 'update') {
+        // Restore previous state
+        await updateTaskDirect(operation.taskId, operation.previousState)
+      }
+
+      operationLog.moveBackward()
+    } catch (error) {
+      console.error('Error during undo:', error)
+    }
+  }
+
+  const redo = async () => {
+    const operation = operationLog.getRedoOperation()
+    if (!operation) return
+
+    try {
+      if (operation.type === 'delete') {
+        // Re-delete the task
+        await deleteTaskDirect(operation.taskId)
+      } else if (operation.type === 'create') {
+        // Re-create the task
+        await createTaskDirect(operation.task)
+      } else if (operation.type === 'update') {
+        // Re-apply updates
+        await updateTaskDirect(operation.taskId, operation.updates)
+      }
+
+      operationLog.moveForward()
+    } catch (error) {
+      console.error('Error during redo:', error)
+    }
+  }
+
+  // Direct operations (without logging, used by undo/redo)
+  const createTaskDirect = async (taskData) => {
+    const dateKey = taskData.date
+    const existingTasksForDate = allTasks[dateKey] || []
+
+    setAllTasks({
+      ...allTasks,
+      [dateKey]: [...existingTasksForDate, taskData]
+    })
+
+    await supabase.from('tasks').insert({
+      ...taskData,
+      user_id: DEV_USER_ID,
+      context
+    })
+  }
+
+  const deleteTaskDirect = async (taskId) => {
+    const updatedTasks = {}
+    Object.keys(allTasks).forEach(date => {
+      updatedTasks[date] = allTasks[date].filter(task => task.id !== taskId)
+    })
+    setAllTasks(updatedTasks)
+
+    await supabase
+      .from('tasks')
+      .delete()
+      .eq('id', taskId)
+      .eq('user_id', DEV_USER_ID)
+  }
+
+  const updateTaskDirect = async (taskId, updates) => {
+    const updatedTasks = {}
+    Object.keys(allTasks).forEach(date => {
+      updatedTasks[date] = allTasks[date].map(task =>
+        task.id === taskId ? { ...task, ...updates } : task
+      )
+    })
+    setAllTasks(updatedTasks)
+
+    await supabase
+      .from('tasks')
+      .update(updates)
+      .eq('id', taskId)
+      .eq('user_id', DEV_USER_ID)
+  }
+
   return {
     context,
     setContext,
@@ -413,10 +856,23 @@ export function useSupabase() {
     updateTask,
     toggleTaskComplete,
     createTask,
+    rescheduleTask,
+    updateTaskOrder,
+    batchUpdateTaskOrders,
+    // Recurring task operations
+    createRecurringTasks,
+    deleteRecurringTaskSeries,
+    updateRecurringTaskSeries,
     // Subtask operations
     createSubtask,
     updateSubtask,
     deleteSubtask,
-    toggleSubtaskComplete
+    toggleSubtaskComplete,
+    addSubtaskToRecurringSeries,
+    // Undo/Redo
+    undo,
+    redo,
+    canUndo: operationLog.canUndo,
+    canRedo: operationLog.canRedo
   }
 }

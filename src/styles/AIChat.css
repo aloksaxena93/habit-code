@@ -103,6 +103,24 @@
   color: #555;
 }
 
+.ai-chat-coming-soon {
+  text-align: center;
+  padding: 60px 40px;
+  color: #666;
+}
+
+.ai-chat-coming-soon h2 {
+  color: #764ba2;
+  margin-bottom: 20px;
+  font-size: 28px;
+}
+
+.ai-chat-coming-soon p {
+  margin: 15px 0;
+  line-height: 1.6;
+  color: #555;
+}
+
 /* Messages */
 .ai-message {
   margin-bottom: 16px;

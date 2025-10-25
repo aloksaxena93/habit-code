@@ -12,8 +12,10 @@ import {
  * @param {Object} allTasks - All tasks by date
  * @param {Function} setAllTasks - Function to update all tasks
  * @param {Function} updateTaskInDB - Function to persist updates to database
+ * @param {Function} rescheduleTaskInDB - Function to reschedule task in database
+ * @param {Function} updateRecurringTaskSeriesInDB - Function to update recurring series
  */
-export function useTaskOperations(allTasks, setAllTasks, updateTaskInDB = null) {
+export function useTaskOperations(allTasks, setAllTasks, updateTaskInDB = null, rescheduleTaskInDB = null, updateRecurringTaskSeriesInDB = null) {
   const [editingTaskId, setEditingTaskId] = useState(null)
   const [editTitle, setEditTitle] = useState('')
   const [editDescription, setEditDescription] = useState('')
@@ -26,6 +28,10 @@ export function useTaskOperations(allTasks, setAllTasks, updateTaskInDB = null) 
   const [reschedulingTask, setReschedulingTask] = useState(null)
   const [rescheduleMode, setRescheduleMode] = useState('move')
   const [rescheduleDate, setRescheduleDate] = useState('')
+
+  // Add subtask state
+  const [showAddSubTaskModal, setShowAddSubTaskModal] = useState(false)
+  const [pendingSubTask, setPendingSubTask] = useState(null) // { taskId, title, task }
 
   const resetEditForm = () => {
     setEditingTaskId(null)
@@ -71,13 +77,18 @@ export function useTaskOperations(allTasks, setAllTasks, updateTaskInDB = null) 
 
     // Check if we're editing a recurring task series
     if (selectedTask && selectedTask.recurringId && taskBeingEdited.recurringId === selectedTask.recurringId) {
-      // Edit this and all future instances (TODO: implement in database)
-      setAllTasks(updateRecurringTasks(
-        allTasks,
-        taskBeingEdited.recurringId,
-        taskBeingEdited.date,
-        updates
-      ))
+      // Edit this and all future instances
+      if (updateRecurringTaskSeriesInDB) {
+        await updateRecurringTaskSeriesInDB(taskBeingEdited.recurringId, taskBeingEdited.date, updates)
+      } else {
+        // Fallback to local state
+        setAllTasks(updateRecurringTasks(
+          allTasks,
+          taskBeingEdited.recurringId,
+          taskBeingEdited.date,
+          updates
+        ))
+      }
       setSelectedTask(null)
     } else {
       // Edit only this instance
@@ -111,21 +122,26 @@ export function useTaskOperations(allTasks, setAllTasks, updateTaskInDB = null) 
     }
   }
 
-  const rescheduleTaskInstance = (task, targetDate, mode) => {
-    const updatedAllTasks = { ...allTasks }
-
+  const rescheduleTaskInstance = async (task, targetDate, mode) => {
     if (mode === 'move') {
-      // Remove from current date
-      updatedAllTasks[task.date] = updatedAllTasks[task.date].filter(t => t.id !== task.id)
-
-      // Add to target date with updated date field
-      if (!updatedAllTasks[targetDate]) {
-        updatedAllTasks[targetDate] = []
+      // Use database operation for move
+      if (rescheduleTaskInDB) {
+        await rescheduleTaskInDB(task.id, targetDate)
+      } else {
+        // Fallback to local state only
+        const updatedAllTasks = { ...allTasks }
+        updatedAllTasks[task.date] = updatedAllTasks[task.date].filter(t => t.id !== task.id)
+        if (!updatedAllTasks[targetDate]) {
+          updatedAllTasks[targetDate] = []
+        }
+        const movedTask = { ...task, date: targetDate, order: updatedAllTasks[targetDate].length }
+        updatedAllTasks[targetDate] = [...updatedAllTasks[targetDate], movedTask]
+        setAllTasks(updatedAllTasks)
       }
-      const movedTask = { ...task, date: targetDate, order: updatedAllTasks[targetDate].length }
-      updatedAllTasks[targetDate] = [...updatedAllTasks[targetDate], movedTask]
     } else {
-      // Copy mode - create new task at target date
+      // Copy mode - create new task at target date (local only for now)
+      const updatedAllTasks = { ...allTasks }
+
       if (!updatedAllTasks[targetDate]) {
         updatedAllTasks[targetDate] = []
       }
@@ -150,12 +166,13 @@ export function useTaskOperations(allTasks, setAllTasks, updateTaskInDB = null) 
         subtasks: copiedSubTasks
       }
       updatedAllTasks[targetDate] = [...updatedAllTasks[targetDate], copiedTask]
+      setAllTasks(updatedAllTasks)
     }
-
-    setAllTasks(updatedAllTasks)
   }
 
   const rescheduleThisAndFuture = (task, targetDate, mode) => {
+    // NOTE: This handles recurring tasks which are not yet in database
+    // Will need DB implementation when recurring tasks are migrated
     const updatedAllTasks = { ...allTasks }
     const dateDiff = parseISO(targetDate).getTime() - parseISO(task.date).getTime()
 
@@ -214,10 +231,10 @@ export function useTaskOperations(allTasks, setAllTasks, updateTaskInDB = null) 
     setAllTasks(updatedAllTasks)
   }
 
-  const confirmReschedule = () => {
+  const confirmReschedule = async () => {
     if (!reschedulingTask || !rescheduleDate) return
 
-    rescheduleTaskInstance(reschedulingTask, rescheduleDate, rescheduleMode)
+    await rescheduleTaskInstance(reschedulingTask, rescheduleDate, rescheduleMode)
 
     setShowRescheduleModal(false)
     setReschedulingTask(null)
@@ -227,6 +244,27 @@ export function useTaskOperations(allTasks, setAllTasks, updateTaskInDB = null) 
 
   const handleRescheduleDateSelect = (dateString) => {
     setRescheduleDate(dateString)
+  }
+
+  // Handler for adding subtask - checks if task is recurring
+  const handleAddSubTask = (currentDate, taskId, title, addSubTaskToDBFn) => {
+    const tasks = allTasks[currentDate] || []
+    const task = tasks.find(t => t.id === taskId)
+
+    if (!task) return
+
+    if (task.recurringId) {
+      // Show modal for recurring task
+      setPendingSubTask({ taskId, title, task })
+      setShowAddSubTaskModal(true)
+    } else {
+      // Add to this instance only
+      if (addSubTaskToDBFn) {
+        addSubTaskToDBFn(taskId, title)
+      } else {
+        addSubTask(currentDate, taskId, title)
+      }
+    }
   }
 
   // Sub-task operations
@@ -300,6 +338,12 @@ export function useTaskOperations(allTasks, setAllTasks, updateTaskInDB = null) 
     rescheduleDate,
     setRescheduleDate,
 
+    // Add subtask state
+    showAddSubTaskModal,
+    setShowAddSubTaskModal,
+    pendingSubTask,
+    setPendingSubTask,
+
     // Operations
     resetEditForm,
     toggleTask,
@@ -314,6 +358,7 @@ export function useTaskOperations(allTasks, setAllTasks, updateTaskInDB = null) 
     handleRescheduleDateSelect,
 
     // Sub-task operations
+    handleAddSubTask,
     addSubTask,
     toggleSubTask,
     deleteSubTask,

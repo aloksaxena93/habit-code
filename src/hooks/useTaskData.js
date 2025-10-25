@@ -32,12 +32,28 @@ export function useTaskData() {
       updateTask: storage.updateTask,
       deleteTask: storage.deleteTask,
       toggleTaskComplete: storage.toggleTaskComplete,
+      rescheduleTask: storage.rescheduleTask,
+      updateTaskOrder: storage.updateTaskOrder,
+      batchUpdateTaskOrders: storage.batchUpdateTaskOrders,
+      // Recurring tasks
+      createRecurringTasks: storage.createRecurringTasks,
+      deleteRecurringTaskSeries: storage.deleteRecurringTaskSeries,
+      updateRecurringTaskSeries: storage.updateRecurringTaskSeries,
+      // Subtasks
       createSubtask: storage.createSubtask,
       updateSubtask: storage.updateSubtask,
       deleteSubtask: storage.deleteSubtask,
       toggleSubtaskComplete: storage.toggleSubtaskComplete,
+      addSubtaskToRecurringSeries: storage.addSubtaskToRecurringSeries,
       refetch: storage.refetch,
+      // Undo/Redo
+      undo: storage.undo,
+      redo: storage.redo,
     },
+
+    // Undo/Redo state
+    canUndo: storage.canUndo || false,
+    canRedo: storage.canRedo || false,
 
     // Metadata
     userId: storage.userId,

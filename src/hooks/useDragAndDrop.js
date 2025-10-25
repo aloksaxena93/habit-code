@@ -2,8 +2,11 @@ import { useState } from 'react'
 
 /**
  * Custom hook for drag-and-drop task reordering
+ * @param {Object} allTasks - All tasks by date
+ * @param {Function} setAllTasks - Function to update all tasks
+ * @param {Function} batchUpdateTaskOrdersFn - Function to persist order to database
  */
-export function useDragAndDrop(allTasks, setAllTasks) {
+export function useDragAndDrop(allTasks, setAllTasks, batchUpdateTaskOrdersFn = null) {
   const [draggedTask, setDraggedTask] = useState(null)
 
   const handleDragStart = (e, task) => {
@@ -22,7 +25,7 @@ export function useDragAndDrop(allTasks, setAllTasks) {
     e.dataTransfer.dropEffect = 'move'
   }
 
-  const handleDrop = (e, targetTask, currentDate, tasks) => {
+  const handleDrop = async (e, targetTask, currentDate, tasks) => {
     e.preventDefault()
 
     if (!draggedTask || draggedTask.id === targetTask.id) return
@@ -40,10 +43,20 @@ export function useDragAndDrop(allTasks, setAllTasks) {
       order: index
     }))
 
+    // Optimistic UI update
     setAllTasks({
       ...allTasks,
       [currentDate]: tasksWithOrder
     })
+
+    // Persist to database
+    if (batchUpdateTaskOrdersFn) {
+      const updates = tasksWithOrder.map(task => ({
+        id: task.id,
+        task_order: task.order
+      }))
+      await batchUpdateTaskOrdersFn(updates)
+    }
   }
 
   return {

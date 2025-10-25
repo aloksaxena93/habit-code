@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Modal from './components/Modal'
 import Calendar from './components/Calendar'
 import DateNavigation from './components/DateNavigation'
@@ -11,7 +11,6 @@ import AIChat from './components/AIChat'
 import { useTaskData } from './hooks/useTaskData'
 import { useTaskOperations } from './hooks/useTaskOperations'
 import { useRecurringTasks } from './hooks/useRecurringTasks'
-import { useDragAndDrop } from './hooks/useDragAndDrop'
 import { getTodayString } from './utils/taskHelpers'
 import { getCurrentWeekDays, goToPreviousDay, goToNextDay, goToPreviousWeek, goToNextWeek, goToToday } from './utils/dateHelpers'
 import './App.css'
@@ -35,17 +34,19 @@ function App() {
   const [showAddTaskModal, setShowAddTaskModal] = useState(false)
 
   // Custom hooks - unified data layer
-  const { context, setContext, allTasks, setAllTasks, isLoading, operations } = useTaskData()
+  const { context, setContext, allTasks, setAllTasks, isLoading, operations, canUndo, canRedo } = useTaskData()
   const {
-    createTask, updateTask, deleteTask, toggleTaskComplete,
-    createSubtask, updateSubtask, deleteSubtask, toggleSubtaskComplete
+    createTask, updateTask, deleteTask, toggleTaskComplete, rescheduleTask,
+    createRecurringTasks, deleteRecurringTaskSeries, updateRecurringTaskSeries,
+    createSubtask, updateSubtask, deleteSubtask, toggleSubtaskComplete,
+    addSubtaskToRecurringSeries,
+    updateTaskOrder, batchUpdateTaskOrders,
+    undo, redo
   } = operations
 
-  const taskOps = useTaskOperations(allTasks, setAllTasks, updateTask)
+  const taskOps = useTaskOperations(allTasks, setAllTasks, updateTask, rescheduleTask, updateRecurringTaskSeries)
 
-  const recurringTasks = useRecurringTasks(allTasks, setAllTasks, currentDate)
-
-  const dragDrop = useDragAndDrop(allTasks, setAllTasks)
+  const recurringTasks = useRecurringTasks(allTasks, setAllTasks, currentDate, createRecurringTasks)
 
   // Get tasks for the current date
   const tasks = allTasks[currentDate] || []
@@ -72,8 +73,8 @@ function App() {
     }
 
     if (recurringTasks.isRecurring && recurringTasks.recurrenceEndDate) {
-      // Add recurring task using hook (TODO: implement in database)
-      recurringTasks.addRecurringTask({
+      // Add recurring task - now saves to database
+      await recurringTasks.addRecurringTask({
         ...taskData,
         completed: false,
         createdAt: new Date().toISOString(),
@@ -146,6 +147,25 @@ function App() {
   const weekStart = weekDays[0]
   const weekEnd = weekDays[6]
 
+  // Keyboard shortcuts for undo/redo
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      // Ctrl+Z or Cmd+Z for undo
+      if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+        e.preventDefault()
+        if (canUndo) undo()
+      }
+      // Ctrl+Y or Cmd+Shift+Z for redo
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'z'))) {
+        e.preventDefault()
+        if (canRedo) redo()
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [canUndo, canRedo, undo, redo])
+
   return (
     <div className={`app ${viewMode === 'week' ? 'week-mode' : ''} ${context === 'work' ? 'work-mode' : ''}`}>
       <h1>Habit Code</h1>
@@ -209,6 +229,8 @@ function App() {
               <DayView
             tasks={tasks}
             currentDate={currentDate}
+            allTasks={allTasks}
+            setAllTasks={setAllTasks}
             expandedTaskId={expandedTaskId}
             setExpandedTaskId={setExpandedTaskId}
             editingTaskId={taskOps.editingTaskId}
@@ -227,11 +249,8 @@ function App() {
             onSaveEdit={() => taskOps.saveEdit(currentDate)}
             onCancelEdit={taskOps.resetEditForm}
             onRescheduleClick={taskOps.handleRescheduleClick}
-            onDragStart={dragDrop.handleDragStart}
-            onDragEnd={dragDrop.handleDragEnd}
-            onDragOver={dragDrop.handleDragOver}
-            onDrop={(e, task) => dragDrop.handleDrop(e, task, currentDate, tasks)}
-            onAddSubTask={(taskId, title) => createSubtask(taskId, title)}
+            onBatchUpdateOrders={batchUpdateTaskOrders}
+            onAddSubTask={(taskId, title) => taskOps.handleAddSubTask(currentDate, taskId, title, createSubtask)}
             onToggleSubTask={(taskId, subTaskId) => {
               const task = tasks.find(t => t.id === taskId)
               const subtask = task?.subtasks?.find(st => st.id === subTaskId)
@@ -298,8 +317,7 @@ function App() {
           {
             label: 'Delete This and Future Instances',
             onClick: () => {
-              // TODO: Implement delete recurring series in database
-              taskOps.deleteThisAndFuture(taskOps.selectedTask)
+              deleteRecurringTaskSeries(taskOps.selectedTask.recurringId, taskOps.selectedTask.date)
               setShowDeleteModal(false)
               taskOps.setSelectedTask(null)
             },
@@ -405,6 +423,41 @@ function App() {
         onDateSelect={taskOps.handleRescheduleDateSelect}
         onConfirmReschedule={taskOps.confirmReschedule}
         onRescheduleThisAndFuture={taskOps.rescheduleThisAndFuture}
+      />
+
+      {/* Add Subtask to Recurring Task Modal */}
+      <Modal
+        show={taskOps.showAddSubTaskModal && taskOps.pendingSubTask}
+        title="Add Subtask to Recurring Task"
+        message="This is a recurring task. Where would you like to add this subtask?"
+        options={taskOps.pendingSubTask ? [
+          {
+            label: 'Add to This Instance Only',
+            onClick: () => {
+              createSubtask(taskOps.pendingSubTask.taskId, taskOps.pendingSubTask.title)
+              taskOps.setShowAddSubTaskModal(false)
+              taskOps.setPendingSubTask(null)
+            },
+            variant: 'primary'
+          },
+          {
+            label: 'Add to This and Future Instances',
+            onClick: async () => {
+              await addSubtaskToRecurringSeries(
+                taskOps.pendingSubTask.task.recurringId,
+                taskOps.pendingSubTask.task.date,
+                taskOps.pendingSubTask.title
+              )
+              taskOps.setShowAddSubTaskModal(false)
+              taskOps.setPendingSubTask(null)
+            },
+            variant: 'warning'
+          }
+        ] : []}
+        onCancel={() => {
+          taskOps.setShowAddSubTaskModal(false)
+          taskOps.setPendingSubTask(null)
+        }}
       />
 
       {/* AI Chat Assistant */}
